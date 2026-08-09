@@ -12,7 +12,13 @@ from .service import IMAGE_TOO_LARGE, UNSUPPORTED_IMAGE, IncomingImage
 from .storage import Store
 
 
+def configure_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
 def main() -> None:
+    configure_logging()
     settings = Settings.from_env()
     store = Store(settings.database_path)
     app = Application.builder().token(settings.telegram_bot_token).build()
@@ -93,7 +99,6 @@ def main() -> None:
             await message.reply_text("Не удалось обработать запрос. Попробуйте ещё раз позже.")
 
     app.add_handler(MessageHandler(filters.ALL, on_message))
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         app.run_polling()
     finally:

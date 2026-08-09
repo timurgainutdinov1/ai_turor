@@ -70,16 +70,38 @@ docker compose config --quiet
 Сам контейнер запускается от непривилегированного пользователя `app`; пользователь VPS не
 передаётся внутрь контейнера и не нуждается в ручной настройке UID/GID.
 
+После сборки образа авторизуйте Codex. На VPS или другом сервере без графического интерфейса
+используйте вход по коду устройства:
+
 ```bash
 docker compose build
-docker compose run --rm bot codex login
+docker compose run --rm bot codex login --device-auth
+```
+
+Откройте показанную в терминале ссылку в браузере, войдите в аккаунт и введите одноразовый код.
+После авторизации выполните тестовый запуск:
+
+```bash
+docker compose run --rm bot codex exec \
+  --skip-git-repo-check \
+  "Ответь одним словом: готово"
+```
+
+Если Codex возвращает `401 Unauthorized` или
+`Missing bearer or basic authentication in header`, авторизация отсутствует или не сохранилась
+в томе `codex-config`. Повторите команду `codex login --device-auth`.
+
+После успешного теста запустите сервис и откройте его логи:
+
+```bash
 docker compose up -d
 docker compose logs -f bot
 ```
 
 Том `app-data` хранит SQLite и результаты, а `codex-config` — авторизацию Codex пользователя
-`app` внутри контейнера. Не запускайте `docker compose down -v`, если эти данные нужно сохранить.
-После изменения `.env` перезапустите сервис командой `docker compose up -d`.
+`app` внутри контейнера. Не запускайте `docker compose down -v`, если эти данные нужно сохранить:
+команда удаляет оба именованных тома, в том числе `codex-config`. После изменения `.env`
+перезапустите сервис командой `docker compose up -d`.
 
 Если это обновление существующего развёртывания, где контейнер запускался от root, один раз
 перед `docker compose up -d` переназначьте владельца данных:
