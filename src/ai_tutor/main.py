@@ -78,7 +78,7 @@ def main() -> None:
                     with reply.document.open("rb") as document:
                         await message.reply_document(
                             document=document,
-                            filename="index.html",
+                            filename=reply.document.name,
                             caption=reply.text[:1024],
                         )
                     agent.mark_delivered(reply.job_id)

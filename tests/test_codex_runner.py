@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_tutor.codex_runner import CodexRunner, OutputTooLarge
+from ai_tutor.codex_runner import CodexRunner, OutputTooLarge, topic_filename
 from ai_tutor.config import Settings
 
 
@@ -16,6 +16,18 @@ def settings(tmp_path, max_html_bytes=100):
     )
 
 
+@pytest.mark.parametrize(
+    ("topic", "expected"),
+    [
+        ("Обыкновенные дроби", "обыкновенные-дроби.html"),
+        ("HTML/CSS: основы?", "html-css-основы.html"),
+        ("!!!", "lesson.html"),
+    ],
+)
+def test_topic_filename_is_safe_and_topic_based(topic, expected):
+    assert topic_filename(topic) == expected
+
+
 def test_codex_receives_model_and_thinking_level(tmp_path, monkeypatch):
     workspace = tmp_path / "job"
     workspace.mkdir()
@@ -23,7 +35,7 @@ def test_codex_receives_model_and_thinking_level(tmp_path, monkeypatch):
 
     def create_output(args, **kwargs):
         captured["args"] = args
-        (Path(kwargs["cwd"]) / "index.html").write_text("ok")
+        (Path(kwargs["cwd"]) / topic_filename("Тема")).write_text("ok")
 
     monkeypatch.setattr(subprocess, "run", create_output)
     configured = Settings(
@@ -51,7 +63,7 @@ def test_codex_receives_context_image_url_and_safe_sandbox(tmp_path, monkeypatch
     def create_output(args, **kwargs):
         captured["args"] = args
         captured.update(kwargs)
-        (Path(kwargs["cwd"]) / "index.html").write_text("ok")
+        (Path(kwargs["cwd"]) / topic_filename("Материал https://example.com/lesson")).write_text("ok")
 
     monkeypatch.setattr(subprocess, "run", create_output)
     output = CodexRunner(settings(tmp_path)).run(
@@ -61,7 +73,7 @@ def test_codex_receives_context_image_url_and_safe_sandbox(tmp_path, monkeypatch
         "Исходный диалог",
     )
 
-    assert output == workspace / "index.html"
+    assert output == workspace / topic_filename("Материал https://example.com/lesson")
     assert captured["args"][:6] == [
         "codex",
         "--search",
@@ -72,6 +84,7 @@ def test_codex_receives_context_image_url_and_safe_sandbox(tmp_path, monkeypatch
     ]
     assert captured["args"][captured["args"].index("--image") + 1] == "context_image_1.png"
     assert "https://example.com/lesson" in captured["args"][-1]
+    assert f"at {topic_filename('Материал https://example.com/lesson')} in the current directory" in captured["args"][-1]
     assert "capture_output" not in captured
     assert "text" not in captured
 
@@ -81,7 +94,7 @@ def test_missing_result_raises(tmp_path, monkeypatch):
     workspace.mkdir()
     monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: None)
 
-    with pytest.raises(RuntimeError, match="index.html"):
+    with pytest.raises(RuntimeError, match="тема"):
         CodexRunner(settings(tmp_path)).run(workspace, "Тема", "Аудитория", "Контекст")
 
 
@@ -90,7 +103,7 @@ def test_too_large_result_raises(tmp_path, monkeypatch):
     workspace.mkdir()
 
     def create_output(_args, **kwargs):
-        (Path(kwargs["cwd"]) / "index.html").write_text("too large")
+        (Path(kwargs["cwd"]) / topic_filename("Тема")).write_text("too large")
 
     monkeypatch.setattr(subprocess, "run", create_output)
 

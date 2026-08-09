@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import uuid
 
-from .codex_runner import CodexRunner, OutputTooLarge
+from .codex_runner import CodexRunner, OutputTooLarge, topic_filename
 from .config import Settings
 from .service import EMPTY_REQUEST, IncomingImage
 from .storage import Store
@@ -118,7 +118,7 @@ class TelegramDeepAgent:
                 generated["error"] = GENERATION_FAILED
                 self.store.set_status(job.id, "failed", "generation_failed")
                 return GENERATION_FAILED
-            return "Codex успешно создал index.html. Сообщи пользователю, что страница готова."
+            return f"Codex успешно создал {topic_filename(request)}. Сообщи пользователю, что страница готова."
 
         result = self._agent_factory(run_codex).invoke(
             {"messages": [{"role": "user", "content": conversation}]}

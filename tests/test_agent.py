@@ -1,5 +1,6 @@
 from ai_tutor.agent import GENERATION_FAILED, SYSTEM_PROMPT, TelegramDeepAgent
 from ai_tutor.config import Settings
+from ai_tutor.codex_runner import topic_filename
 from ai_tutor.service import EMPTY_REQUEST, IncomingImage
 from ai_tutor.storage import Store
 
@@ -28,7 +29,7 @@ class FakeRunner:
         self.calls.append((workspace, request, audience, context))
         if self.error:
             raise self.error
-        output = workspace / "index.html"
+        output = workspace / topic_filename(request)
         output.write_text("ok")
         return output
 
@@ -93,7 +94,7 @@ def test_agent_calls_codex_and_returns_document(tmp_path):
     reply = agent.receive(42, "Дроби для 5 класса")
 
     assert reply.text == "Страница готова."
-    assert reply.document == runner.calls[0][0] / "index.html"
+    assert reply.document == runner.calls[0][0] / topic_filename("Обыкновенные дроби")
     assert runner.calls[0][1:3] == ("Обыкновенные дроби", "5 класс")
     assert store.jobs_with_status("ready")[0].id == reply.job_id
     assert store.pending_request(42) is None
@@ -144,7 +145,7 @@ def test_image_is_kept_across_clarification_and_passed_to_codex(tmp_path):
     second = agent.receive(1, "Для 7 класса")
 
     assert first.document is None
-    assert second.document == workspace / "index.html"
+    assert second.document == workspace / topic_filename("Строение клетки")
     assert (workspace / "context_image_1.png").read_bytes() == b"image"
     assert "context_image_1.png" in runner.calls[0][3]
 
