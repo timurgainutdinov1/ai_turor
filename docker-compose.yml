@@ -1,0 +1,14 @@
+services:
+  bot:
+    build: .
+    user: app
+    env_file: .env
+    command: ["python3", "-m", "ai_tutor.main"]
+    volumes:
+      - app-data:/app/data
+      - codex-config:/home/app/.codex
+      - ./.codex/skills:/home/app/.codex/skills:ro
+
+volumes:
+  app-data:
+  codex-config:

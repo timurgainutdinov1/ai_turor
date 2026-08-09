@@ -1,0 +1,2 @@
+"""Telegram learning-page generator."""
+
