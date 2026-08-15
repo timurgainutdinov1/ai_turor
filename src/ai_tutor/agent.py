@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+import logging
 import shutil
 import uuid
 
-from .codex_runner import CodexRunner, OutputTooLarge, topic_filename
+from .codex_runner import CodexRunError, CodexRunner, OutputTooLarge, topic_filename
 from .config import Settings
 from .service import EMPTY_REQUEST, IncomingImage
 from .storage import Store
@@ -31,6 +32,7 @@ SYSTEM_PROMPT = """
 GENERATION_STARTED = "Принял входные данные и запускаю генерацию страницы."
 GENERATION_FAILED = "Не удалось создать страницу. Пожалуйста, повторите запрос позже."
 OUTPUT_TOO_LARGE = "Страница получилась слишком большой для отправки. Попробуйте сузить запрос."
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -114,9 +116,26 @@ class TelegramDeepAgent:
                 generated["error"] = OUTPUT_TOO_LARGE
                 self.store.set_status(job.id, "failed", "file_too_large")
                 return OUTPUT_TOO_LARGE
+            except CodexRunError as error:
+                generated["error"] = GENERATION_FAILED
+                self.store.set_status(job.id, "failed", error.category)
+                logger.exception(
+                    "Codex generation failed job_id=%s workspace=%s category=%s",
+                    job.id,
+                    workspace,
+                    error.category,
+                )
+                return GENERATION_FAILED
             except Exception:
                 generated["error"] = GENERATION_FAILED
-                self.store.set_status(job.id, "failed", "generation_failed")
+                category = "codex_unexpected_error"
+                self.store.set_status(job.id, "failed", category)
+                logger.exception(
+                    "Codex generation failed job_id=%s workspace=%s category=%s",
+                    job.id,
+                    workspace,
+                    category,
+                )
                 return GENERATION_FAILED
             return f"Codex успешно создал {topic_filename(request)}. Сообщи пользователю, что страница готова."
 

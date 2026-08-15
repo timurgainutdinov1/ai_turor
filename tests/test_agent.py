@@ -1,6 +1,6 @@
 from ai_tutor.agent import GENERATION_FAILED, SYSTEM_PROMPT, TelegramDeepAgent
 from ai_tutor.config import Settings
-from ai_tutor.codex_runner import topic_filename
+from ai_tutor.codex_runner import CodexRunError, topic_filename
 from ai_tutor.service import EMPTY_REQUEST, IncomingImage
 from ai_tutor.storage import Store
 
@@ -162,7 +162,25 @@ def test_codex_failure_is_reported_and_job_is_failed(tmp_path):
 
     assert reply.text == GENERATION_FAILED
     assert reply.document is None
-    assert store.jobs_with_status("failed")[0].error == "generation_failed"
+    assert store.jobs_with_status("failed")[0].error == "codex_unexpected_error"
+
+
+def test_codex_failure_category_and_context_are_logged(tmp_path, caplog):
+    store = Store(tmp_path / "state.sqlite")
+    runner = FakeRunner(CodexRunError("codex_auth_failed"))
+
+    def factory(tool):
+        return FakeAgent(lambda: (tool("Тема", "Аудитория"), "ignored")[1])
+
+    agent = TelegramDeepAgent(store, settings(tmp_path), runner=runner, agent_factory=factory)
+    with caplog.at_level("ERROR", logger="ai_tutor.agent"):
+        agent.receive(1, "Тема для аудитории")
+
+    job = store.jobs_with_status("failed")[0]
+    assert job.error == "codex_auth_failed"
+    assert f"job_id={job.id}" in caplog.text
+    assert f"workspace={job.workspace}" in caplog.text
+    assert "category=codex_auth_failed" in caplog.text
 
 
 def test_delivery_status_can_be_updated(tmp_path):

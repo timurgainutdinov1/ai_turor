@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends -y python3 python3-pip ca-certificates \
+    && apt-get install --no-install-recommends -y bubblewrap python3 python3-pip ca-certificates \
     && npm install --global @openai/codex \
     && useradd --create-home --shell /bin/bash app \
     && mkdir -p /app/data /home/app/.codex \

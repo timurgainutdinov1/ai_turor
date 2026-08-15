@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -35,9 +36,12 @@ class CodexRunner:
         command = [
             "codex",
             "--search",
-            "exec",
             "--sandbox",
             "workspace-write",
+            "--ask-for-approval",
+            "never",
+            "exec",
+            "--ephemeral",
             "--skip-git-repo-check",
         ]
         if self.settings.codex_model:
@@ -52,19 +56,29 @@ class CodexRunner:
         if image_names:
             command.extend(["--image", ",".join(image_names)])
         command.append(prompt)
+        environment = os.environ.copy()
+        for secret_name in ("TELEGRAM_BOT_TOKEN", "LLM_API_KEY", "LANGSMITH_API_KEY"):
+            environment.pop(secret_name, None)
         try:
             subprocess.run(
                 command,
                 cwd=workspace,
+                env=environment,
                 check=True,
                 timeout=self.settings.codex_timeout_seconds,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
             )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            raise RuntimeError("codex failed") from error
+        except subprocess.TimeoutExpired:
+            raise CodexRunError("codex_timeout") from None
+        except subprocess.CalledProcessError as error:
+            raise CodexRunError(_failure_category(error.stderr or "")) from None
 
         output = workspace / filename
         if not output.is_file():
-            raise RuntimeError(f"codex did not create {filename}")
+            raise CodexRunError("codex_output_missing")
         if output.stat().st_size > self.settings.max_html_bytes:
             raise OutputTooLarge
         return output
@@ -72,3 +86,27 @@ class CodexRunner:
 
 class OutputTooLarge(Exception):
     pass
+
+
+class CodexRunError(RuntimeError):
+    def __init__(self, category: str) -> None:
+        super().__init__(category)
+        self.category = category
+
+
+def _failure_category(stderr: str) -> str:
+    normalized = stderr.lower()
+    if any(marker in normalized for marker in ("401 unauthorized", "token_expired", "missing bearer")):
+        return "codex_auth_failed"
+    if any(
+        marker in normalized
+        for marker in (
+            "bwrap",
+            "no permissions to create a new namespace",
+            "read-only file system",
+            "failed to write file",
+            "sandbox",
+        )
+    ):
+        return "codex_sandbox_failed"
+    return "codex_execution_failed"
